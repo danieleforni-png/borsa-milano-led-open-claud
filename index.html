@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BORSA MILANO — TABELLONE LED</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0a;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 20px;
+    font-family: 'Share Tech Mono', monospace;
+    overflow-x: hidden;
+  }
+
+  /* Scanlines overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  .board {
+    width: 100%;
+    max-width: 900px;
+    background: #111;
+    border: 3px solid #333;
+    border-radius: 8px;
+    padding: 20px;
+    box-shadow:
+      0 0 0 1px #000,
+      0 0 40px rgba(255,50,0,0.08),
+      inset 0 0 30px rgba(0,0,0,0.8);
+  }
+
+  /* Header con ticker scorrevole */
+  .ticker-wrap {
+    width: 100%;
+    background: #0d0d0d;
+    border: 1px solid #222;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 20px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+  }
+
+  .ticker-label {
+    background: #c00;
+    color: #ff0;
+    font-family: 'VT323', monospace;
+    font-size: 20px;
+    padding: 0 12px;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    letter-spacing: 2px;
+    text-shadow: 0 0 8px #ff0;
+  }
+
+  .ticker-scroll {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    height: 100%;
+    display: flex;
+    align-items: center;
+  }
+
+  .ticker-text {
+    white-space: nowrap;
+    color: #ff2200;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 14px;
+    letter-spacing: 1px;
+    text-shadow: 0 0 6px rgba(255,34,0,0.7);
+    animation: scroll-left 40s linear infinite;
+    position: absolute;
+  }
+
+  @keyframes scroll-left {
+    0% { transform: translateX(120%); }
+    100% { transform: translateX(-100%); }
+  }
+
+  /* Titolo principale */
+  .main-header {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  .main-title {
+    font-family: 'VT323', monospace;
+    font-size: 42px;
+    color: #ff2200;
+    text-shadow: 0 0 10px rgba(255,34,0,0.8), 0 0 30px rgba(255,34,0,0.3);
+    letter-spacing: 6px;
+    line-height: 1;
+  }
+
+  .sub-title {
+    font-size: 11px;
+    color: #660000;
+    letter-spacing: 4px;
+    margin-top: 4px;
+    text-transform: uppercase;
+  }
+
+  /* Semaforo orario borsa */
+  .market-status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-bottom: 24px;
+    padding: 10px;
+    background: #0d0d0d;
+    border: 1px solid #1a1a1a;
+    border-radius: 4px;
+  }
+
+  .traffic-light {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    background: #1a1a1a;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid #333;
+  }
+
+  .light {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #1a0000;
+    transition: all 0.5s ease;
+  }
+
+  .light.red.active {
+    background: #ff0000;
+    box-shadow: 0 0 10px #ff0000, 0 0 20px rgba(255,0,0,0.5);
+  }
+
+  .light.yellow.active {
+    background: #ffcc00;
+    box-shadow: 0 0 10px #ffcc00, 0 0 20px rgba(255,204,0,0.5);
+  }
+
+  .light.green.active {
+    background: #00ff44;
+    box-shadow: 0 0 10px #00ff44, 0 0 20px rgba(0,255,68,0.5);
+  }
+
+  .status-info {
+    text-align: left;
+  }
+
+  .status-label {
+    font-family: 'VT323', monospace;
+    font-size: 22px;
+    letter-spacing: 2px;
+  }
+
+  .status-label.open { color: #00ff44; text-shadow: 0 0 8px rgba(0,255,68,0.7); }
+  .status-label.closed { color: #ff0000; text-shadow: 0 0 8px rgba(255,0,0,0.7); }
+  .status-label.preopen { color: #ffcc00; text-shadow: 0 0 8px rgba(255,204,0,0.7); }
+
+  .status-time {
+    font-size: 12px;
+    color: #555;
+    letter-spacing: 2px;
+  }
+
+  .clock-display {
+    font-family: 'VT323', monospace;
+    font-size: 32px;
+    color: #ff2200;
+    text-shadow: 0 0 8px rgba(255,34,0,0.6);
+    letter-spacing: 3px;
+    min-width: 120px;
+    text-align: right;
+  }
+
+  /* Tabella titoli */
+  .stocks-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 16px;
+  }
+
+  .stocks-table thead tr {
+    border-bottom: 1px solid #2a2a2a;
+  }
+
+  .stocks-table thead th {
+    font-size: 10px;
+    color: #440000;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding: 6px 8px;
+    text-align: right;
+  }
+
+  .stocks-table thead th:first-child { text-align: left; }
+
+  .stock-row {
+    border-bottom: 1px solid #151515;
+    transition: background 0.3s;
+    cursor: default;
+  }
+
+  .stock-row:hover { background: rgba(255,34,0,0.03); }
+
+  .stock-row td {
+    padding: 14px 8px;
+    vertical-align: middle;
+  }
+
+  /* Nome titolo */
+  .stock-name {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .stock-ticker {
+    font-family: 'VT323', monospace;
+    font-size: 24px;
+    color: #ff2200;
+    text-shadow: 0 0 6px rgba(255,34,0,0.5);
+    letter-spacing: 2px;
+  }
+
+  .stock-fullname {
+    font-size: 10px;
+    color: #442200;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* Prezzo */
+  .stock-price {
+    text-align: right;
+    font-family: 'VT323', monospace;
+    font-size: 28px;
+    letter-spacing: 1px;
+    transition: all 0.3s;
+  }
+
+  .price-up { color: #ff2200; text-shadow: 0 0 8px rgba(255,34,0,0.6); }
+  .price-down { color: #cc1100; text-shadow: 0 0 4px rgba(204,17,0,0.4); }
+
+  /* Variazione */
+  .stock-change {
+    text-align: right;
+    font-family: 'VT323', monospace;
+    font-size: 22px;
+    letter-spacing: 1px;
+  }
+
+  .change-up { color: #ff2200; text-shadow: 0 0 6px rgba(255,34,0,0.5); }
+  .change-down { color: #880000; }
+
+  /* Volume */
+  .stock-volume {
+    text-align: right;
+    font-size: 11px;
+    color: #441100;
+    letter-spacing: 1px;
+  }
+
+  /* Mini grafico a punti LED */
+  .led-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 30px;
+    justify-content: flex-end;
+  }
+
+  .led-bar {
+    width: 4px;
+    border-radius: 1px;
+    transition: height 0.5s ease;
+  }
+
+  .led-bar.bright { background: #ff2200; box-shadow: 0 0 3px rgba(255,34,0,0.6); }
+  .led-bar.mid { background: #cc1100; }
+  .led-bar.dim { background: #330500; }
+
+  /* Frecce */
+  .arrow-up::before { content: '▲'; color: #ff2200; margin-right: 4px; font-size: 12px; }
+  .arrow-down::before { content: '▼'; color: #880000; margin-right: 4px; font-size: 12px; }
+
+  /* Flash aggiornamento */
+  @keyframes flash-update {
+    0% { background: rgba(255,34,0,0.15); }
+    100% { background: transparent; }
+  }
+
+  .flash { animation: flash-update 0.6s ease-out; }
+
+  /* Footer */
+  .board-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid #1a1a1a;
+  }
+
+  .footer-left {
+    font-size: 9px;
+    color: #330000;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .update-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+    color: #440000;
+    letter-spacing: 1px;
+  }
+
+  .pulse-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ff2200;
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 4px rgba(255,34,0,0.8); }
+    50% { opacity: 0.2; box-shadow: none; }
+  }
+
+  /* LED grid texture overlay sulle celle */
+  .led-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-image: radial-gradient(circle, rgba(0,0,0,0.15) 1px, transparent 1px);
+    background-size: 3px 3px;
+    pointer-events: none;
+    border-radius: inherit;
+  }
+
+  /* Market closed overlay */
+  .closed-banner {
+    display: none;
+    text-align: center;
+    padding: 8px;
+    margin-bottom: 16px;
+    background: rgba(150,0,0,0.15);
+    border: 1px solid #440000;
+    border-radius: 3px;
+  }
+
+  .closed-banner.visible { display: block; }
+
+  .closed-text {
+    font-family: 'VT323', monospace;
+    font-size: 18px;
+    color: #ff0000;
+    text-shadow: 0 0 8px rgba(255,0,0,0.5);
+    letter-spacing: 4px;
+    animation: blink 1.5s step-end infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .stock-volume { display: none; }
+    .led-chart { display: none; }
+    .main-title { font-size: 28px; letter-spacing: 3px; }
+    .stock-price { font-size: 22px; }
+    .clock-display { font-size: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="board">
+
+  <!-- Ticker scorrevole -->
+  <div class="ticker-wrap">
+    <div class="ticker-label">▶ MILAN</div>
+    <div class="ticker-scroll">
+      <div class="ticker-text" id="tickerText">
+        Caricamento dati in corso...
+      </div>
+    </div>
+  </div>
+
+  <!-- Titolo -->
+  <div class="main-header">
+    <div class="main-title">BORSA DI MILANO</div>
+    <div class="sub-title">Euronext Milano · Monitoraggio Titoli in Tempo Reale</div>
+  </div>
+
+  <!-- Status bar -->
+  <div class="market-status-bar">
+    <div class="traffic-light">
+      <div class="light green" id="lightGreen"></div>
+      <div class="light yellow" id="lightYellow"></div>
+      <div class="light red" id="lightRed"></div>
+    </div>
+    <div class="status-info">
+      <div class="status-label" id="statusLabel">CARICAMENTO</div>
+      <div class="status-time" id="statusTime">Verifica orario mercato...</div>
+    </div>
+    <div style="flex:1"></div>
+    <div class="clock-display" id="clockDisplay">--:--:--</div>
+  </div>
+
+  <!-- Banner chiusura -->
+  <div class="closed-banner" id="closedBanner">
+    <div class="closed-text">⚠ MERCATO CHIUSO — PREZZI DI RIFERIMENTO ⚠</div>
+  </div>
+
+  <!-- Tabella titoli -->
+  <table class="stocks-table">
+    <thead>
+      <tr>
+        <th style="text-align:left">TITOLO</th>
+        <th>ULTIMO</th>
+        <th>VAR %</th>
+        <th>VAR €</th>
+        <th class="stock-volume">VOLUME</th>
+        <th>TREND</th>
+      </tr>
+    </thead>
+    <tbody id="stocksBody">
+      <!-- Populated by JS -->
+    </tbody>
+  </table>
+
+  <!-- Footer -->
+  <div class="board-footer">
+    <div class="footer-left">Euronext Milano · Dati ritardati 15 min · © 2024</div>
+    <div class="update-indicator">
+      <div class="pulse-dot" id="pulseDot"></div>
+      <span id="lastUpdate">Aggiornamento: --</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const STOCKS = [
+  {
+    ticker: 'LDO',
+    name: 'Leonardo S.p.A.',
+    basePrice: 28.45,
+    volatility: 0.008
+  },
+  {
+    ticker: 'ENI',
+    name: 'Eni S.p.A.',
+    basePrice: 14.22,
+    volatility: 0.006
+  },
+  {
+    ticker: 'FCT',
+    name: 'Fincantieri S.p.A.',
+    basePrice: 0.72,
+    volatility: 0.012
+  },
+  {
+    ticker: 'TIT',
+    name: 'Telecom Italia S.p.A.',
+    basePrice: 0.21,
+    volatility: 0.015
+  },
+  {
+    ticker: 'PRY',
+    name: 'Prysmian S.p.A.',
+    basePrice: 58.10,
+    volatility: 0.007
+  }
+];
+
+let stockData = STOCKS.map(s => ({
+  ...s,
+  price: s.basePrice,
+  prevClose: s.basePrice,
+  history: Array.from({length: 12}, () => s.basePrice + (Math.random() - 0.5) * s.basePrice * 0.02),
+  volume: Math.floor(Math.random() * 5000000 + 500000)
+}));
+
+function getItalyTime() {
+  const now = new Date();
+  const italy = new Date(now.toLocaleString('en-US', {timeZone: 'Europe/Rome'}));
+  return italy;
+}
+
+function getMarketStatus(italyTime) {
+  const h = italyTime.getHours();
+  const m = italyTime.getMinutes();
+  const day = italyTime.getDay();
+  const minutes = h * 60 + m;
+
+  if (day === 0 || day === 6) {
+    return { status: 'closed', label: 'MERCATO CHIUSO', sub: 'Riapre Lunedì 09:00' };
+  }
+
+  if (minutes >= 540 && minutes < 555) {
+    return { status: 'preopen', label: 'PRE-APERTURA', sub: 'Apertura tra ' + (555 - minutes) + ' min' };
+  }
+
+  if (minutes >= 555 && minutes < 1050) {
+    return { status: 'open', label: 'MERCATO APERTO', sub: 'Chiude alle 17:30' };
+  }
+
+  if (minutes >= 1050 && minutes < 1065) {
+    return { status: 'preopen', label: 'ASTA CHIUSURA', sub: 'Chiusura in corso' };
+  }
+
+  return { status: 'closed', label: 'MERCATO CHIUSO', sub: 'Riapre domani 09:00' };
+}
+
+function updateClock() {
+  const t = getItalyTime();
+  const hh = String(t.getHours()).padStart(2, '0');
+  const mm = String(t.getMinutes()).padStart(2, '0');
+  const ss = String(t.getSeconds()).padStart(2, '0');
+  document.getElementById('clockDisplay').textContent = hh + ':' + mm + ':' + ss;
+
+  const ms = getMarketStatus(t);
+
+  const labelEl = document.getElementById('statusLabel');
+  const timeEl = document.getElementById('statusTime');
+  const greenL = document.getElementById('lightGreen');
+  const yellowL = document.getElementById('lightYellow');
+  const redL = document.getElementById('lightRed');
+  const banner = document.getElementById('closedBanner');
+
+  labelEl.className = 'status-label ' + ms.status;
+  labelEl.textContent = ms.label;
+  timeEl.textContent = ms.sub;
+
+  greenL.className = 'light green' + (ms.status === 'open' ? ' active' : '');
+  yellowL.className = 'light yellow' + (ms.status === 'preopen' ? ' active' : '');
+  redL.className = 'light red' + (ms.status === 'closed' ? ' active' : '');
+
+  if (ms.status === 'closed') {
+    banner.classList.add('visible');
+    document.getElementById('pulseDot').style.background = '#ff0000';
+  } else {
+    banner.classList.remove('visible');
+    document.getElementById('pulseDot').style.background = '#ff2200';
+  }
+}
+
+function updatePrices() {
+  const ms = getMarketStatus(getItalyTime());
+  const isOpen = ms.status === 'open';
+
+  stockData = stockData.map(s => {
+    const delta = isOpen
+      ? (Math.random() - 0.49) * s.basePrice * s.volatility
+      : 0;
+    const newPrice = Math.max(s.price + delta, 0.01);
+    const newHistory = [...s.history.slice(1), newPrice];
+    return {
+      ...s,
+      price: newPrice,
+      history: newHistory,
+      volume: isOpen ? s.volume + Math.floor(Math.random() * 50000) : s.volume
+    };
+  });
+
+  renderTable();
+  updateTicker();
+  updateLastUpdate();
+}
+
+function formatPrice(p) {
+  return p < 1 ? p.toFixed(4) : p.toFixed(2);
+}
+
+function formatVolume(v) {
+  if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
+  if (v >= 1000) return (v / 1000).toFixed(0) + 'K';
+  return v;
+}
+
+function formatChange(change, isPercent) {
+  const sign = change >= 0 ? '+' : '';
+  if (isPercent) return sign + change.toFixed(2) + '%';
+  return sign + change.toFixed(change < 1 && change > -1 ? 4 : 2);
+}
+
+function makeLedChart(history) {
+  const min = Math.min(...history);
+  const max = Math.max(...history);
+  const range = max - min || 1;
+  let html = '<div class="led-chart">';
+  history.forEach((v, i) => {
+    const h = Math.round(((v - min) / range) * 28) + 2;
+    const brightness = i < 4 ? 'dim' : i < 8 ? 'mid' : 'bright';
+    html += `<div class="led-bar ${brightness}" style="height:${h}px"></div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderTable() {
+  const tbody = document.getElementById('stocksBody');
+  tbody.innerHTML = stockData.map(s => {
+    const change = s.price - s.prevClose;
+    const changePct = (change / s.prevClose) * 100;
+    const isUp = change >= 0;
+    const priceClass = isUp ? 'price-up' : 'price-down';
+    const changeClass = isUp ? 'change-up' : 'change-down';
+    const arrow = isUp ? 'arrow-up' : 'arrow-down';
+
+    return `
+      <tr class="stock-row" id="row-${s.ticker}">
+        <td>
+          <div class="stock-name">
+            <span class="stock-ticker">${s.ticker}</span>
+            <span class="stock-fullname">${s.name}</span>
+          </div>
+        </td>
+        <td>
+          <div class="stock-price ${priceClass}">
+            €${formatPrice(s.price)}
+          </div>
+        </td>
+        <td>
+          <div class="stock-change ${changeClass} ${arrow}">
+            ${formatChange(changePct, true)}
+          </div>
+        </td>
+        <td>
+          <div class="stock-change ${changeClass}">
+            ${formatChange(change, false)}
+          </div>
+        </td>
+        <td class="stock-volume">
+          <div style="font-size:11px;color:#441100;letter-spacing:1px;">
+            ${formatVolume(s.volume)}
+          </div>
+        </td>
+        <td>${makeLedChart(s.history)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function updateTicker() {
+  const parts = stockData.map(s => {
+    const change = s.price - s.prevClose;
+    const pct = (change / s.prevClose) * 100;
+    const sign = change >= 0 ? '▲' : '▼';
+    return `${s.ticker} €${formatPrice(s.price)} ${sign}${Math.abs(pct).toFixed(2)}%`;
+  });
+  document.getElementById('tickerText').textContent =
+    parts.join('   ◆   ') + '   ◆   ' + parts.join('   ◆   ');
+}
+
+function updateLastUpdate() {
+  const t = getItalyTime();
+  const hh = String(t.getHours()).padStart(2, '0');
+  const mm = String(t.getMinutes()).padStart(2, '0');
+  const ss = String(t.getSeconds()).padStart(2, '0');
+  document.getElementById('lastUpdate').textContent = 'Ultimo: ' + hh + ':' + mm + ':' + ss;
+}
+
+// Simula prezzi iniziali con un po' di storia realistica
+stockData = stockData.map(s => {
+  let p = s.basePrice * (1 + (Math.random() - 0.5) * 0.05);
+  const hist = [];
+  for (let i = 0; i < 12; i++) {
+    p += (Math.random() - 0.5) * s.basePrice * s.volatility * 3;
+    hist.push(Math.max(p, 0.01));
+  }
+  return { ...s, price: hist[hist.length - 1], history: hist };
+});
+
+renderTable();
+updateTicker();
+updateClock();
+updateLastUpdate();
+
+setInterval(updateClock, 1000);
+setInterval(() => {
+  updatePrices();
+}, 4000);
+</script>
+</body>
+</html>
